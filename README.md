@@ -83,7 +83,7 @@ sudo pacman -S --needed quickshell qt6-declarative qt6-multimedia qt6-shadertool
 
 ### Non-Destructive Install
 ```bash
-git clone https://github.com/<your-user>/AetherShell.git
+git clone https://github.com/axm-ezonar/AetherShell.git
 cd AetherShell
 chmod +x install.sh
 ./install.sh

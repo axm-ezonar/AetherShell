@@ -41,8 +41,9 @@ start_clipd() {
             return 0
         fi
     fi
-    nohup python3 "$AETHER_DIR/tools/aether-clipd.py" watch >/dev/null 2>&1 &
-    echo $! > "$CLIPD_PID_FILE"
+    setsid -f bash -c "exec python3 \"$AETHER_DIR/tools/aether-clipd.py\" watch >/dev/null 2>&1" </dev/null >/dev/null 2>&1
+    sleep 0.1
+    pgrep -fn "aether-clipd.py watch" > "$CLIPD_PID_FILE" 2>/dev/null || true
 }
 
 stop_aether() {
@@ -62,13 +63,32 @@ start_aether() {
     if [ ! -f "$AETHER_DIR/theme.json" ]; then
         python3 "$AETHER_DIR/tools/aether-theme.py" apply >/dev/null 2>&1 || true
     fi
-    start_clipd
     if qs_pid >/dev/null; then
         echo "AetherShell already running (PID $(qs_pid))"
         return 0
     fi
-    nohup quickshell --log-rules "quickshell.dbus.properties.warning=false;quickshell.service.sni.watcher.warning=false" \
-        -p "$AETHER_DIR/shell.qml" >"$LOG_FILE" 2>&1 &
+    if [ "${AETHER_DIRECT:-0}" = "1" ]; then
+        start_clipd
+        setsid quickshell --log-rules "quickshell.dbus.properties.warning=false;quickshell.service.sni.watcher.warning=false" \
+            -p "$AETHER_DIR/shell.qml" </dev/null >"$LOG_FILE" 2>&1 &
+        echo $! > "$PID_FILE"
+        echo "AetherShell started (PID $(cat "$PID_FILE"))"
+        return 0
+    fi
+    # Spawn cleanly under Hyprland's own persistent session (survives caller subshell exit!)
+    if [ -f "$HOME/.config/hypr/hyprland.lua" ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        hyprctl eval 'hl.exec_cmd("AETHER_DIRECT=1 /home/veyrik/.local/bin/aether start")' >/dev/null 2>&1
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if qs_pid >/dev/null; then
+                echo "AetherShell started (PID $(qs_pid))"
+                return 0
+            fi
+            sleep 0.2
+        done
+    fi
+    start_clipd
+    setsid quickshell --log-rules "quickshell.dbus.properties.warning=false;quickshell.service.sni.watcher.warning=false" \
+        -p "$AETHER_DIR/shell.qml" </dev/null >"$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
     echo "AetherShell started (PID $(cat "$PID_FILE"))"
 }

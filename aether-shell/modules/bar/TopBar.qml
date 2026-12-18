@@ -176,12 +176,19 @@ PanelWindow {
             color: Theme.alpha(Theme.surfaceLow, 0.55)
             border.width: 1; border.color: Theme.glassBorder
 
+            function switchWs(target) {
+                if (Hyprland.usingLua) Hyprland.dispatch('hl.dsp.focus({ workspace = "' + target + '" })');
+                else Hyprland.dispatch("workspace " + target);
+            }
+            function moveWinToWs(target) {
+                if (Hyprland.usingLua) Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + target + '", silent = true })');
+                else Hyprland.dispatch("movetoworkspacesilent " + target);
+            }
+
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.NoButton
-                onWheel: ev => {
-                    Hyprland.dispatch(ev.angleDelta.y > 0 ? "workspace e-1" : "workspace e+1");
-                }
+                onWheel: ev => wsBox.switchWs(ev.angleDelta.y > 0 ? "e-1" : "e+1")
             }
 
             RowLayout {
@@ -268,8 +275,7 @@ PanelWindow {
                             keys: ["aether-ws"]
                             onDropped: {
                                 if (wsBox.draggedWsId > 0 && wsBox.draggedWsId !== pill.wsId) {
-                                    // Move focused/source workspace's active window to target workspace
-                                    Hyprland.dispatch("movetoworkspacesilent " + pill.wsId);
+                                    wsBox.moveWinToWs(String(pill.wsId));
                                 }
                                 wsBox.draggedWsId = -1;
                             }
@@ -282,7 +288,7 @@ PanelWindow {
                             cursorShape: Qt.PointingHandCursor
                             drag.target: pill.hasWindows ? dragGhost : null
                             onPressed: wsBox.draggedWsId = pill.wsId
-                            onClicked: Hyprland.dispatch("workspace " + pill.wsId)
+                            onClicked: wsBox.switchWs(String(pill.wsId))
                         }
 
                         Item { id: dragGhost; width: 1; height: 1 }

@@ -167,9 +167,9 @@ PanelWindow {
             copyProc.exec(["wl-copy", item.emoji]);
             ShellState.showOsd("mode", "Copied " + item.emoji, 100);
         } else if (item.kind === "shell" && item.cmd) {
-            runProc.exec(["hyprctl", "dispatch", "exec", item.cmd]);
+            runProc.exec(["setsid", "-f", "bash", "-lc", item.cmd]);
         } else if (item.kind === "web" && item.url) {
-            runProc.exec(["xdg-open", item.url]);
+            runProc.exec(["setsid", "-f", "xdg-open", item.url]);
         }
         ShellState.closeAll();
     }

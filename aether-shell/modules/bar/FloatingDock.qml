@@ -225,7 +225,7 @@ PanelWindow {
         if (entry) {
             entry.execute();
         } else {
-            launchProc.exec(["hyprctl", "dispatch", "exec", appId]);
+            launchProc.exec(["setsid", "-f", "sh", "-c", appId]);
         }
     }
 

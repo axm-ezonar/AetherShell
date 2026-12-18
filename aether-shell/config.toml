@@ -1,0 +1,111 @@
+# AetherShell Single-Source Configuration (Hot-Reloaded)
+# Managed cleanly by aether-config.py and Settings UI (SUPER+,)
+
+[general]
+profile = "liquid-glass"
+rounding = 14
+font_sans = "Adwaita Sans"
+font_mono = "MesloLGS Nerd Font"
+font_icons = "Symbols Nerd Font"
+animations_enabled = true
+touch_mode = true
+
+[theme]
+mode = "dark"
+source = "wallpaper"
+matugen_scheme = "scheme-expressive"
+glass_opacity = 0.72
+border_opacity = 0.24
+blur_enabled = true
+
+[wallpaper]
+directory = "~/Pictures/Wallpapers"
+current = "~/Pictures/Wallpapers/catpuccin.jpg"
+transition = "radial"
+transition_ms = 650
+favorites = []
+video_pause_on_battery = true
+video_pause_on_fullscreen = true
+cache_max_mb = 120
+
+[bar]
+enabled = true
+height = 40
+floating = true
+margin = 6
+autohide = false
+modules_left = ["launcher", "workspaces", "active_window"]
+modules_center = ["dynamic_island"]
+modules_right = ["telemetry", "wellbeing", "tray", "audio", "network", "battery", "clock", "control_btn"]
+hidden_modules = []
+
+[bar.module_accents]
+launcher = ""
+workspaces = ""
+active_window = ""
+dynamic_island = ""
+telemetry = ""
+wellbeing = ""
+audio = ""
+network = ""
+battery = ""
+clock = ""
+control_btn = ""
+
+[dock]
+enabled = true
+autohide = true
+height = 56
+icon_size = 38
+magnification = 1.32
+pinned_apps = ["kitty", "brave-origin", "vesktop", "antigravity", "org.gnome.Nautilus"]
+
+[dashboard]
+weather_city = "Auto"
+weather_lat = 0
+weather_lon = 0
+weather_units = "C"
+
+[gamma]
+enabled = false
+temperature = 6500
+night_temperature = 4000
+auto_schedule = false
+sunrise = "07:00"
+sunset = "20:00"
+
+[notifications]
+dnd = false
+timeout_ms = 5000
+max_toasts = 4
+history_limit = 50
+
+[wellbeing]
+enabled = true
+daily_goal_minutes = 360
+
+[lockscreen]
+show_clock = true
+show_date = true
+show_weather = true
+show_media = true
+show_fprint = true
+clock_align = "center"
+clock_y_ratio = 0.26
+clock_size = 86
+clock_format = "HH:mm"
+blur_radius = 48
+
+[plugins]
+visualizer = true
+screentime = true
+weather = true
+clipboard = true
+dock = true
+notifications = true
+osd = true
+touch_gestures = true
+
+[modes]
+game_mode = false
+monolith_mode = false

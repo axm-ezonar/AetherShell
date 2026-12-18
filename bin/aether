@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# ============================================================================
+# AetherShell Unified Zero-Restart CLI & IPC Controller (~/.local/bin/aether)
+# SAFETY: Never matches, signals, or disrupts Antigravity or Hyprland session.
+# ============================================================================
+set -euo pipefail
+
+AETHER_DIR="$HOME/.config/aether-shell"
+RUN_DIR="${XDG_RUNTIME_DIR:-/tmp}/aether-shell"
+PID_FILE="$RUN_DIR/quickshell.pid"
+CLIPD_PID_FILE="$RUN_DIR/clipd.pid"
+LOG_FILE="$RUN_DIR/quickshell.log"
+mkdir -p "$RUN_DIR"
+
+qs_pid() {
+    if [ -f "$PID_FILE" ]; then
+        local p
+        p="$(cat "$PID_FILE" 2>/dev/null || true)"
+        if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+            local cmdline
+            cmdline="$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)"
+            if [[ "$cmdline" == *"aether-shell/shell.qml"* ]] && [[ "$cmdline" != *"antigravity"* ]]; then
+                echo "$p"
+                return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+qs_ipc() {
+    local target="$1"; shift
+    quickshell ipc -p "$AETHER_DIR/shell.qml" call "$target" "$@" 2>/dev/null
+}
+
+start_clipd() {
+    if [ -f "$CLIPD_PID_FILE" ]; then
+        local cp
+        cp="$(cat "$CLIPD_PID_FILE" 2>/dev/null || true)"
+        if [ -n "$cp" ] && kill -0 "$cp" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    nohup python3 "$AETHER_DIR/tools/aether-clipd.py" watch >/dev/null 2>&1 &
+    echo $! > "$CLIPD_PID_FILE"
+}
+
+stop_aether() {
+    local p
+    if p="$(qs_pid)"; then
+        kill "$p" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do
+            kill -0 "$p" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+    rm -f "$PID_FILE"
+}
+
+start_aether() {
+    python3 "$AETHER_DIR/tools/aether-config.py" sync >/dev/null 2>&1 || true
+    if [ ! -f "$AETHER_DIR/theme.json" ]; then
+        python3 "$AETHER_DIR/tools/aether-theme.py" apply >/dev/null 2>&1 || true
+    fi
+    start_clipd
+    if qs_pid >/dev/null; then
+        echo "AetherShell already running (PID $(qs_pid))"
+        return 0
+    fi
+    nohup quickshell --log-rules "quickshell.dbus.properties.warning=false;quickshell.service.sni.watcher.warning=false" \
+        -p "$AETHER_DIR/shell.qml" >"$LOG_FILE" 2>&1 &
+    echo $! > "$PID_FILE"
+    echo "AetherShell started (PID $(cat "$PID_FILE"))"
+}
+
+handle_zoom() {
+    local dir="${1:-reset}"
+    local cur
+    cur="$(hyprctl getoption cursor:zoom_factor -j 2>/dev/null | jq -r '.float // 1.0')"
+    local next
+    case "$dir" in
+        in)    next="$(python3 -c "print(f'{min(4.0, round($cur * 1.2, 2)):.2f}')")" ;;
+        out)   next="$(python3 -c "print(f'{max(1.0, round($cur / 1.2, 2)):.2f}')")" ;;
+        reset) next="1.0" ;;
+        *)     next="$dir" ;;
+    esac
+    if [ -f "$HOME/.config/hypr/hyprland.lua" ]; then
+        hyprctl eval "hl.config({ cursor = { zoom_factor = $next } })" >/dev/null
+    else
+        hyprctl keyword cursor:zoom_factor "$next" >/dev/null
+    fi
+    qs_ipc aether showOsd "zoom" "Display Zoom ${next}x" "$(python3 -c "print(int((($next - 1.0) / 3.0) * 100))")" || true
+}
+
+handle_volume() {
+    local op="${1:-raise}"
+    case "$op" in
+        raise)      wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+        lower)      wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+        mute)       wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+        mic-mute)   wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle ;;
+    esac
+    local info pct muted icon
+    if [ "$op" = "mic-mute" ]; then
+        info="$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@)"
+        [[ "$info" == *"MUTED"* ]] && qs_ipc aether showOsd "mic" "Mic Muted" "0" || qs_ipc aether showOsd "mic" "Mic Active" "100"
+    else
+        info="$(wpctl get-volume @DEFAULT_AUDIO_SINK@)"
+        pct="$(python3 -c "import re; m=re.search(r'([0-9.]+)', '$info'); print(int(round(float(m.group(1))*100)) if m else 0)")"
+        [[ "$info" == *"MUTED"* ]] && qs_ipc aether showOsd "volume-mute" "Muted" "0" || qs_ipc aether showOsd "volume" "Volume" "$pct"
+    fi || true
+}
+
+handle_brightness() {
+    local op="${1:-raise}"
+    case "$op" in
+        raise) brightnessctl set 5%+ >/dev/null ;;
+        lower) brightnessctl set 5%- >/dev/null ;;
+        *)     brightnessctl set "${op}%" >/dev/null ;;
+    esac
+    local cur max pct
+    cur="$(brightnessctl get)"
+    max="$(brightnessctl max)"
+    pct="$(( cur * 100 / max ))"
+    qs_ipc aether showOsd "brightness" "Brightness" "$pct" || true
+}
+
+case "${1:-help}" in
+    start)
+        start_aether
+        ;;
+    stop)
+        stop_aether
+        echo "AetherShell stopped"
+        ;;
+    reload)
+        stop_aether
+        start_aether
+        ;;
+    status)
+        if p="$(qs_pid)"; then
+            echo "running (PID $p)"
+        else
+            echo "stopped"
+            exit 1
+        fi
+        ;;
+    rollback)
+        snap="$(python3 "$AETHER_DIR/tools/aether-config.py" rollback "${2:-latest}")"
+        python3 "$AETHER_DIR/tools/aether-theme.py" apply >/dev/null 2>&1 || true
+        qs_ipc aether showOsd "mode" "Rolled back: $snap" "100" || true
+        echo "Rolled back to $snap"
+        ;;
+    zoom)
+        handle_zoom "${2:-reset}"
+        ;;
+    volume)
+        handle_volume "${2:-raise}"
+        ;;
+    brightness)
+        handle_brightness "${2:-raise}"
+        ;;
+    ipc)
+        sub="${2:-}"
+        arg="${3:-toggle}"
+        case "$sub" in
+            launcher)        qs_ipc aether togglePanel "launcher" ;;
+            dashboard)       qs_ipc aether togglePanel "dashboard" ;;
+            control-center)  qs_ipc aether togglePanel "controlCenter" ;;
+            clipboard)       qs_ipc aether togglePanel "clipboard" ;;
+            wallpaper)       qs_ipc aether togglePanel "wallpaper" ;;
+            keybinds)        qs_ipc aether togglePanel "keybinds" ;;
+            settings)        qs_ipc aether togglePanel "settings" ;;
+            procmon)         qs_ipc aether togglePanel "procmon" ;;
+            notifications)   qs_ipc aether togglePanel "notifications" ;;
+            screenshot)
+                if [ "$arg" = "region" ]; then
+                    qs_ipc aether openRegionSelector "${4:-screenshot}"
+                elif [ "$arg" = "full" ]; then
+                    python3 "$AETHER_DIR/tools/aether-screenshot.py" full "${4:-}"
+                elif [ "$arg" = "window" ]; then
+                    python3 "$AETHER_DIR/tools/aether-screenshot.py" window "${4:-}"
+                fi
+                ;;
+            record)
+                res="$(python3 "$AETHER_DIR/tools/aether-screenshot.py" record toggle)"
+                qs_ipc aether syncRecording || true
+                echo "$res"
+                ;;
+            gamemode)
+                res="$(python3 "$AETHER_DIR/tools/aether-sys.py" gamemode "$arg")"
+                if [[ "$res" == *"true"* ]]; then
+                    qs_ipc aether setGameMode true || true
+                else
+                    qs_ipc aether setGameMode false || true
+                fi
+                echo "$res"
+                ;;
+            monolith)
+                res="$(python3 "$AETHER_DIR/tools/aether-sys.py" monolith "$arg")"
+                if [[ "$res" == *"true"* ]]; then
+                    qs_ipc aether setMonolithMode true || true
+                else
+                    qs_ipc aether setMonolithMode false || true
+                fi
+                echo "$res"
+                ;;
+            lock)
+                qs_ipc aether lockScreen
+                ;;
+            theme)
+                python3 "$AETHER_DIR/tools/aether-theme.py" "$arg" "${4:-}"
+                qs_ipc aether showOsd "theme" "Theme: $arg" "100" || true
+                ;;
+            *)
+                echo "Unknown ipc target: $sub" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        cat <<'EOF'
+AetherShell CLI — Zero-Restart Hyprland Desktop Shell
+Usage:
+  aether ipc launcher toggle
+  aether ipc dashboard toggle
+  aether ipc control-center toggle
+  aether ipc clipboard toggle
+  aether ipc wallpaper open
+  aether ipc keybinds toggle
+  aether ipc settings toggle
+  aether ipc procmon toggle
+  aether ipc gamemode toggle
+  aether ipc monolith toggle
+  aether ipc lock
+  aether ipc theme <wallpaper|catppuccin|nord|rose-pine|monolith|light|dark>
+  aether ipc screenshot <region|window|full> [--edit]
+  aether ipc record toggle
+  aether zoom <in|out|reset>
+  aether volume <raise|lower|mute|mic-mute>
+  aether brightness <raise|lower>
+  aether start | stop | reload | status | rollback [snapshot]
+EOF
+        ;;
+esac

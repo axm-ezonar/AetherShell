@@ -1,0 +1,13 @@
+# Runtime state & caches
+aether-shell/config.json
+aether-shell/theme.json
+aether-shell/tools/aether-vis
+aether-shell/shaders/*.qsb
+aether-shell/presets/snapshots/
+*.pyc
+__pycache__/
+.cache/
+*.log
+*.pid
+*.sqlite
+*.db

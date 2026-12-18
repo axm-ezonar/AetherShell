@@ -1,0 +1,7 @@
+GlassSurface 1.0 GlassSurface.qml
+PillButton 1.0 PillButton.qml
+SmoothSlider 1.0 SmoothSlider.qml
+SparklineCanvas 1.0 SparklineCanvas.qml
+AudioVisualizer 1.0 AudioVisualizer.qml
+AppIcon 1.0 AppIcon.qml
+TouchEdgeGesture 1.0 TouchEdgeGesture.qml
